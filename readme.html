@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>100 Snowflake queries for everyday questions</title>
+<meta name="description" content="100 short, read-only SQL queries for Snowflake: who can read what, what ran, what failed, what it used. With explanation and the SQL to copy.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171a);--ink:light-dark(#1b1f24,#e6e8ea);--soft:light-dark(#565e68,#a3abb4);--line:light-dark(#dde1e6,#30353b);--code:light-dark(#f5f6f8,#1d2024);--link:light-dark(#0b57b0,#8ab8f5)}
+*{box-sizing:border-box}html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.all{max-width:1200px;margin:0 auto;padding:28px 20px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:0 44px}
+header{grid-column:1/-1;margin-bottom:22px}h1{font-size:32px;line-height:1.2;margin:0 0 6px}header p{margin:0;color:var(--soft);max-width:70ch}
+.go{display:flex;flex-wrap:wrap;gap:6px 24px;margin:12px 0 6px!important;font-weight:600;overflow-wrap:anywhere}a{color:var(--link)}nav{position:sticky;top:16px;align-self:start}
+nav a{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);text-decoration:none}nav a:hover{text-decoration:underline}small{color:var(--soft);font-size:14px}
+label{display:block;font-weight:600;margin-bottom:4px}input{width:100%;font:inherit;padding:8px 10px;margin-bottom:10px;border:1px solid var(--soft);border-radius:6px;background:var(--bg);color:inherit}
+h2{font-size:25px;margin:44px 0 0}h2:first-child{margin-top:0}
+section{padding:22px 0;border-bottom:1px solid var(--line)}section:target h3{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px}
+h3{font-size:19px;line-height:1.35;margin:0 0 4px}h3 a{color:inherit;text-decoration:none}h3 a:hover{text-decoration:underline}section p{margin:0 0 12px}
+.sql{position:relative}pre{margin:0;padding:14px 16px;overflow-x:auto;background:var(--code);border:1px solid var(--line);border-radius:8px;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+button{position:absolute;top:8px;right:8px;font:600 14px system-ui,sans-serif;padding:5px 12px;border:1px solid var(--soft);border-radius:6px;background:var(--bg);color:inherit;cursor:pointer}
+dl{display:grid;grid-template-columns:130px minmax(0,1fr);gap:4px 16px;margin:12px 0 0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+dd code,p code{font:.92em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);padding:1px 4px;border-radius:4px}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}[hidden]{display:none!important}footer{grid-column:2;margin-top:36px;color:var(--soft)}
+@media(max-width:820px){.all{display:block}nav{position:static;margin-bottom:34px}h1{font-size:27px}dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:8px}nav a{padding:10px 0}pre{padding-top:48px}}
+</style>
+</head>
+<body>
+<div class="all">
+<header><h1>100 Snowflake queries for everyday questions</h1><p>Each one answers one question and only reads. Copy it into a worksheet; names such as <code>my_table</code> are yours to fill in.</p>
+<p class="go"><a href="https://github.com/darshanmeel/crosshire-audit-snowflake-admin">GitHub repo: darshanmeel/crosshire-audit-snowflake-admin</a><a href="https://crosshire.ch/demo/snowflake/">Try the Snowflake audit demo</a><a href="https://crosshire.ch/enquiry">Send an enquiry</a></p>
+<p>The demo opens in your browser with invented data. To run the audit app on your own machine and account, send an enquiry.</p></header>
+<nav aria-label="Areas"><label for="q">Search</label><input id="q" type="search" autocomplete="off"><a href="#area-people">People and sign-ins <small>11</small></a><a href="#area-rights">Rights and shares <small>13</small></a><a href="#area-protection">Data protection and tags <small>10</small></a><a href="#area-objects">What exists <small>15</small></a><a href="#area-storage">Tables and storage <small>8</small></a><a href="#area-queries">Queries <small>14</small></a><a href="#area-compute">Warehouses and clusters <small>4</small></a><a href="#area-pipelines">Loads, jobs and pipelines <small>14</small></a><a href="#area-ai">AI and services <small>4</small></a><a href="#area-cost">Cost <small>7</small></a></nav>
+<main>
+<h2 id="area-people">People and sign-ins</h2>
+<section id="sign_ins_by_address">
+<h3><a href="#sign_ins_by_address">From which addresses and tools do people sign in, and how often does it fail?</a></h3>
+<p>Counts the sign-ins of the last 30 days per person, address and tool, and how many failed.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT user_name, client_ip, reported_client_type AS tool,
+       COUNT(*) AS sign_ins,
+       COUNT_IF(is_success = 'NO') AS failed,
+       MAX(event_timestamp) AS last_try
+FROM snowflake.account_usage.login_history
+WHERE event_timestamp &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY user_name, client_ip, reported_client_type
+ORDER BY failed DESC, sign_ins DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One address with many failures for many people is worth a look. A few failures for one person are usually typing errors.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/sign_ins_by_address.sql">queries/people/sign_ins_by_address.sql</a></dd></dl>
+</section>
+<section id="user_sign_ins">
+<h3><a href="#user_sign_ins">How often did each user sign in, and how?</a></h3>
+<p>Lists each person with the number of sign-ins, the last one and the ways used to sign in.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT user_name,
+       COUNT(*) AS sign_ins,
+       COUNT_IF(second_authentication_factor IS NOT NULL) AS used_mfa,
+       LISTAGG(DISTINCT first_authentication_factor, ', ') AS ways,
+       MAX(event_timestamp) AS last_sign_in
+FROM snowflake.account_usage.login_history
+WHERE is_success = 'YES'
+  AND event_timestamp &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY user_name
+ORDER BY sign_ins DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>used_mfa</code> counts sign-ins with a second factor. Zero for a person who types a password means there is no second step.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/user_sign_ins.sql">queries/people/user_sign_ins.sql</a></dd></dl>
+</section>
+<section id="stale_users">
+<h3><a href="#stale_users">Which users have not signed in for 90 days?</a></h3>
+<p>Lists active users who have not signed in for 90 days, or never.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT name, type, created_on, last_success_login,
+       DATEDIFF(day, last_success_login, CURRENT_TIMESTAMP()) AS days_since
+FROM snowflake.account_usage.users
+WHERE deleted_on IS NULL
+  AND LOWER(TO_VARCHAR(disabled)) = 'false'
+  AND (last_success_login IS NULL OR last_success_login &lt; DATEADD(day, -90, CURRENT_TIMESTAMP()))
+ORDER BY last_success_login NULLS FIRST;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Check service users with their owner first: some run only once a quarter.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/stale_users.sql">queries/people/stale_users.sql</a></dd></dl>
+</section>
+<section id="users_without_mfa">
+<h3><a href="#users_without_mfa">Who can sign in with only a password?</a></h3>
+<p>Lists active people who have a password but no second factor.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT name, email, has_password, has_mfa, last_success_login
+FROM snowflake.account_usage.users
+WHERE deleted_on IS NULL
+  AND LOWER(TO_VARCHAR(disabled)) = 'false'
+  AND has_password
+  AND NOT COALESCE(has_mfa, FALSE)
+  AND COALESCE(type, 'PERSON') = 'PERSON'
+ORDER BY last_success_login DESC NULLS LAST;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Users of type SERVICE cannot use a second factor and are left out. People who only use single sign-on have no password and do not appear.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/users_without_mfa.sql">queries/people/users_without_mfa.sql</a></dd></dl>
+</section>
+<section id="admin_role_holders">
+<h3><a href="#admin_role_holders">Who holds an admin role?</a></h3>
+<p>Lists who holds one of the five strong system roles directly.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT g.role, g.grantee_name AS user_name, u.type, u.has_mfa, g.granted_by, g.created_on AS since
+FROM snowflake.account_usage.grants_to_users g
+LEFT JOIN snowflake.account_usage.users u ON u.name = g.grantee_name AND u.deleted_on IS NULL
+WHERE g.deleted_on IS NULL
+  AND g.role IN ('ACCOUNTADMIN', 'SECURITYADMIN', 'SYSADMIN', 'USERADMIN', 'ORGADMIN')
+ORDER BY g.role, user_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Two or three people with ACCOUNTADMIN is a common number. Rights that come through another role are not in this list.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/admin_role_holders.sql">queries/people/admin_role_holders.sql</a></dd></dl>
+</section>
+<section id="disabled_users_roles">
+<h3><a href="#disabled_users_roles">Which disabled users still hold roles?</a></h3>
+<p>Lists disabled users that still have roles.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT u.name, COUNT(*) AS roles, LISTAGG(g.role, ', ') AS role_names, u.last_success_login
+FROM snowflake.account_usage.users u
+JOIN snowflake.account_usage.grants_to_users g ON g.grantee_name = u.name AND g.deleted_on IS NULL
+WHERE u.deleted_on IS NULL
+  AND LOWER(TO_VARCHAR(u.disabled)) = 'true'
+GROUP BY u.name, u.last_success_login
+ORDER BY roles DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A disabled user cannot sign in, but gets everything back when somebody enables the account again.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/disabled_users_roles.sql">queries/people/disabled_users_roles.sql</a></dd></dl>
+</section>
+<section id="user_sign_in_setup">
+<h3><a href="#user_sign_in_setup">In which ways can each user sign in?</a></h3>
+<p>Shows per user which ways to sign in are set up.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT name, type, disabled, has_password, has_mfa, has_rsa_public_key AS has_key, has_pat, has_workload_identity,
+       password_last_set_time, last_success_login
+FROM snowflake.account_usage.users
+WHERE deleted_on IS NULL
+ORDER BY name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Several ways for one user means several things to keep safe. <code>has_pat</code> is an access token, <code>has_workload_identity</code> a sign-in without a secret.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/user_sign_in_setup.sql">queries/people/user_sign_in_setup.sql</a></dd></dl>
+</section>
+<section id="password_service_users">
+<h3><a href="#password_service_users">Which service users sign in with a password?</a></h3>
+<p>Lists users of programs that can still sign in with a password.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT name, type, has_password, has_rsa_public_key AS has_key, owner, last_success_login
+FROM snowflake.account_usage.users
+WHERE deleted_on IS NULL
+  AND has_password
+  AND type IN ('SERVICE', 'LEGACY_SERVICE')
+ORDER BY last_success_login DESC NULLS LAST;</code></pre></div>
+<dl><dt>How to read it</dt><dd>LEGACY_SERVICE is the type that keeps a password. A key pair or workload identity is the safer way for a program.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/password_service_users.sql">queries/people/password_service_users.sql</a></dd></dl>
+</section>
+<section id="keys_and_tokens">
+<h3><a href="#keys_and_tokens">How old are the keys and access tokens?</a></h3>
+<p>Lists keys and access tokens with their age, last use and end date.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT user_name, type, name, status, created_on,
+       DATEDIFF(day, created_on, CURRENT_TIMESTAMP()) AS age_days,
+       last_used_on, expiration_date
+FROM snowflake.account_usage.credentials
+ORDER BY age_days DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>An old key that is still in use should be changed; one that was never used can go.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/keys_and_tokens.sql">queries/people/keys_and_tokens.sql</a></dd></dl>
+</section>
+<section id="trust_center_findings">
+<h3><a href="#trust_center_findings">What does the Snowflake Trust Center report?</a></h3>
+<p>Lists what the Trust Center of Snowflake found, the newest result of each scanner.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT severity, state, scanner_id, at_risk_entity_count AS at_risk, created_on
+FROM snowflake.account_usage.trust_center_findings
+QUALIFY ROW_NUMBER() OVER (PARTITION BY scanner_id ORDER BY created_on DESC) = 1
+ORDER BY DECODE(severity, 'CRITICAL', 1, 'HIGH', 2, 'MEDIUM', 3, 4), at_risk DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Empty means that no scanner has run yet, not that all is well. Turn the scanners on in the Trust Center first.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/people/trust_center_findings.sql">queries/people/trust_center_findings.sql</a></dd></dl>
+</section>
+<section id="account_security_settings">
+<h3><a href="#account_security_settings">How are the security settings of the account set?</a></h3>
+<p>Shows the account settings for network access, sign-in and data leaving the account.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW PARAMETERS IN ACCOUNT;
+SELECT "key" AS setting, "value" AS value, "default" AS default_value, "description" AS meaning
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+WHERE "key" IN ('NETWORK_POLICY', 'PREVENT_UNLOAD_TO_INLINE_URL', 'REQUIRE_STORAGE_INTEGRATION_FOR_STAGE_CREATION',
+                'REQUIRE_STORAGE_INTEGRATION_FOR_STAGE_OPERATION', 'CLIENT_ENCRYPTION_KEY_SIZE',
+                'PERIODIC_DATA_REKEYING', 'ALLOW_ID_TOKEN')
+ORDER BY setting;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>value</code> equal to <code>default_value</code> means nobody has set it. An empty NETWORK_POLICY means sign-ins are possible from everywhere.</dd><dt>Needs</dt><dd>An admin role</dd><dt>File</dt><dd><a href="queries/people/account_security_settings.sql">queries/people/account_security_settings.sql</a></dd></dl>
+</section>
+<h2 id="area-rights">Rights and shares</h2>
+<section id="rights_on_table">
+<h3><a href="#rights_on_table">Which roles have a direct right on this table?</a></h3>
+<p>Lists the roles with a direct right on one table. Put your table name into the first line.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW GRANTS ON TABLE my_db.my_schema.my_table;
+SELECT "grantee_name" AS role_name, "privilege" AS privilege, "grant_option" AS may_pass_on,
+       "granted_by" AS granted_by, "created_on" AS since
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+ORDER BY role_name, privilege;</code></pre></div>
+<dl><dt>How to read it</dt><dd>It is live, but shows one step only: a role that inherits the right is not here. For that see <code>who_can_read_table</code>.</dd><dt>Needs</dt><dd>Any role; shows only what the role can see</dd><dt>Test</dt><dd>Our test account cannot answer this command. It is checked by reading only.</dd><dt>File</dt><dd><a href="queries/rights/rights_on_table.sql">queries/rights/rights_on_table.sql</a></dd></dl>
+</section>
+<section id="who_can_read_table">
+<h3><a href="#who_can_read_table">Which users can read this table, through all roles?</a></h3>
+<p>Follows the roles upwards and lists every person who can read one table. Put your names into the first lines.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>WITH RECURSIVE readers AS (
+  SELECT grantee_name AS role_name, 1 AS steps
+  FROM snowflake.account_usage.grants_to_roles
+  WHERE deleted_on IS NULL
+    AND granted_on = 'TABLE'
+    AND table_catalog = 'MY_DB' AND table_schema = 'MY_SCHEMA' AND name = 'MY_TABLE'
+    AND privilege IN ('SELECT', 'OWNERSHIP')
+  UNION ALL
+  SELECT g.grantee_name, r.steps + 1
+  FROM snowflake.account_usage.grants_to_roles g
+  JOIN readers r ON g.name = r.role_name
+  WHERE g.deleted_on IS NULL
+    AND g.granted_on = 'ROLE' AND g.privilege = 'USAGE' AND g.granted_to = 'ROLE'
+    AND r.steps &lt; 15
+)
+SELECT DISTINCT u.grantee_name AS user_name, r.role_name AS via, r.steps
+FROM readers r
+JOIN snowflake.account_usage.grants_to_users u ON u.role = r.role_name AND u.deleted_on IS NULL
+ORDER BY user_name, r.steps;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>via</code> is the role that brings the right to the person. Rights given in the last two hours may be missing.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/who_can_read_table.sql">queries/rights/who_can_read_table.sql</a></dd></dl>
+</section>
+<section id="grants_by_role">
+<h3><a href="#grants_by_role">How many rights does each role have, by kind?</a></h3>
+<p>Counts the rights of each role by kind of object.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT grantee_name AS role_name, granted_on AS object_kind, privilege, COUNT(*) AS objects
+FROM snowflake.account_usage.grants_to_roles
+WHERE deleted_on IS NULL
+GROUP BY grantee_name, granted_on, privilege
+ORDER BY objects DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A role with OWNERSHIP on many objects can change and drop them.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/grants_by_role.sql">queries/rights/grants_by_role.sql</a></dd></dl>
+</section>
+<section id="public_role_grants">
+<h3><a href="#public_role_grants">What can every user do through the role PUBLIC?</a></h3>
+<p>Lists what the role PUBLIC may do. Every user has this role.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT privilege, granted_on AS object_kind, table_catalog AS database_name, table_schema AS schema_name,
+       name AS object_name, granted_by, created_on AS since
+FROM snowflake.account_usage.grants_to_roles
+WHERE deleted_on IS NULL
+  AND grantee_name = 'PUBLIC'
+ORDER BY object_kind, database_name, schema_name, object_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>USAGE on a database or warehouse may be wanted. SELECT on a table means that everybody can read it.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/public_role_grants.sql">queries/rights/public_role_grants.sql</a></dd></dl>
+</section>
+<section id="future_grants">
+<h3><a href="#future_grants">Which rights will new tables get by themselves?</a></h3>
+<p>Lists the rights that new objects of one database get by themselves. Put your database into the first line.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW FUTURE GRANTS IN DATABASE my_db;
+SELECT "grantee_name" AS role_name, "privilege" AS privilege, "grant_on" AS object_kind, "name" AS place,
+       "created_on" AS since
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+ORDER BY role_name, object_kind;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Rights set for a schema replace those set for the database, so also run it with <code>IN SCHEMA</code>.</dd><dt>Needs</dt><dd>MANAGE GRANTS</dd><dt>File</dt><dd><a href="queries/rights/future_grants.sql">queries/rights/future_grants.sql</a></dd></dl>
+</section>
+<section id="rights_log">
+<h3><a href="#rights_log">Which rights on tables and views were given or taken away lately?</a></h3>
+<p>Lists all rights ever given on tables and views in the last 90 days, also those taken back.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT created_on, deleted_on, privilege, granted_on AS object_kind, table_catalog AS database_name,
+       table_schema AS schema_name, name AS object_name, grantee_name AS role_name, granted_by
+FROM snowflake.account_usage.grants_to_roles
+WHERE granted_on IN ('TABLE', 'VIEW')
+  AND (created_on &gt;= DATEADD(day, -90, CURRENT_TIMESTAMP()) OR deleted_on &gt;= DATEADD(day, -90, CURRENT_TIMESTAMP()))
+ORDER BY GREATEST(created_on, COALESCE(deleted_on, created_on)) DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>deleted_on</code> empty means the right still exists.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/rights_log.sql">queries/rights/rights_log.sql</a></dd></dl>
+</section>
+<section id="streamlit_shares">
+<h3><a href="#streamlit_shares">With whom is each Streamlit app shared?</a></h3>
+<p>Lists the Streamlit apps and the roles that may open them.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog AS database_name, table_schema AS schema_name, name AS app, privilege,
+       grantee_name AS role_name, created_on AS since
+FROM snowflake.account_usage.grants_to_roles
+WHERE deleted_on IS NULL
+  AND granted_on = 'STREAMLIT'
+ORDER BY app, role_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The app runs with the rights of its owner, so whoever opens it can see what the owner role can read.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/streamlit_shares.sql">queries/rights/streamlit_shares.sql</a></dd></dl>
+</section>
+<section id="shares_out">
+<h3><a href="#shares_out">Which shares leave this account, and to whom?</a></h3>
+<p>Lists the shares of this account, what is in them and which accounts get them.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT s.name AS share_name, s.database_name, s.target_accounts, s.listing_global_name,
+       COUNT(DISTINCT g.object_database, g.object_schema, g.object_name) AS objects, s.created_on
+FROM snowflake.account_usage.shares s
+LEFT JOIN snowflake.account_usage.grants_to_shares g ON g.share_name = s.name AND g.deleted_on IS NULL
+WHERE s.deleted_on IS NULL
+GROUP BY s.name, s.database_name, s.target_accounts, s.listing_global_name, s.created_on
+ORDER BY objects DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>objects</code> counts what the other side can read. An empty <code>target_accounts</code> means nobody has been added.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/shares_out.sql">queries/rights/shares_out.sql</a></dd></dl>
+</section>
+<section id="share_readers">
+<h3><a href="#share_readers">Which outside account reads which share?</a></h3>
+<p>Shows which other accounts have read which of your listings in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT listing_global_name, share_name, consumer_account_name, consumer_account_organization,
+       COUNT(*) AS queries, MIN(query_date) AS first_day, MAX(query_date) AS last_day
+FROM snowflake.data_sharing_usage.listing_access_history
+WHERE query_date &gt;= DATEADD(day, -30, CURRENT_DATE())
+GROUP BY listing_global_name, share_name, consumer_account_name, consumer_account_organization
+ORDER BY queries DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One row per account and share. A share that nobody reads does not appear.</dd><dt>Needs</dt><dd>Read access to the SNOWFLAKE database</dd><dt>File</dt><dd><a href="queries/rights/share_readers.sql">queries/rights/share_readers.sql</a></dd></dl>
+</section>
+<section id="integrations">
+<h3><a href="#integrations">Which integrations exist, and which roles may use them?</a></h3>
+<p>Lists the integrations, the doors between this account and other systems, and the roles that may use them.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT g.name AS integration, g.privilege, g.grantee_name AS role_name, g.granted_by, g.created_on AS since
+FROM snowflake.account_usage.grants_to_roles g
+WHERE g.deleted_on IS NULL
+  AND g.granted_on = 'INTEGRATION'
+ORDER BY integration, privilege, role_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>OWNERSHIP is listed too. An integration used by PUBLIC is open to everybody in the account.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/integrations.sql">queries/rights/integrations.sql</a></dd></dl>
+</section>
+<section id="secrets">
+<h3><a href="#secrets">Which secrets exist, who owns them and how old are they?</a></h3>
+<p>Lists the stored secrets with owner, age and end of the token. The secret itself is never shown.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT database, schema, name, secret_type, owner, created_on, last_altered_on,
+       DATEDIFF(day, last_altered_on, CURRENT_TIMESTAMP()) AS days_unchanged,
+       oauth_refresh_token_expiry_timestamp AS token_ends
+FROM snowflake.account_usage.secrets
+WHERE deleted_on IS NULL
+ORDER BY days_unchanged DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Look at old secrets first, and at those whose refresh token ends soon.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/secrets.sql">queries/rights/secrets.sql</a></dd></dl>
+</section>
+<section id="security_changes">
+<h3><a href="#security_changes">Who changed users, roles or security settings?</a></h3>
+<p>Lists statements that changed users, roles, policies or integrations in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT start_time, user_name, role_name, query_type, LEFT(query_text, 200) AS statement
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+  AND execution_status = 'SUCCESS'
+  AND (query_type IN ('CREATE_USER', 'ALTER_USER', 'DROP_USER', 'CREATE_ROLE', 'DROP_ROLE', 'GRANT', 'REVOKE')
+       OR REGEXP_LIKE(query_text, '\\s*(create|alter|drop)\\s.*(policy|integration|account)\\s.*', 'is'))
+ORDER BY start_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>statement</code> shows the first 200 letters. Compare the time with your change requests.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/security_changes.sql">queries/rights/security_changes.sql</a></dd></dl>
+</section>
+<section id="owners">
+<h3><a href="#owners">Which role owns how many objects?</a></h3>
+<p>Counts how many tables, views and other objects each role owns.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT grantee_name AS owner_role, granted_on AS object_kind, COUNT(*) AS objects
+FROM snowflake.account_usage.grants_to_roles
+WHERE deleted_on IS NULL
+  AND privilege = 'OWNERSHIP'
+GROUP BY grantee_name, granted_on
+ORDER BY objects DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Many objects owned by ACCOUNTADMIN or by one person's role are hard to hand over.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/rights/owners.sql">queries/rights/owners.sql</a></dd></dl>
+</section>
+<h2 id="area-protection">Data protection and tags</h2>
+<section id="tags">
+<h3><a href="#tags">Which tags are in use, and how often?</a></h3>
+<p>Lists the tags, their allowed values and how many objects carry them.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT t.tag_database, t.tag_schema, t.tag_name, t.allowed_values, COUNT(r.object_name) AS objects
+FROM snowflake.account_usage.tags t
+LEFT JOIN snowflake.account_usage.tag_references r ON r.tag_id = t.tag_id AND r.object_deleted IS NULL
+WHERE t.deleted IS NULL
+GROUP BY t.tag_database, t.tag_schema, t.tag_name, t.allowed_values
+ORDER BY objects DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A tag with zero objects exists but is not used.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/tags.sql">queries/protection/tags.sql</a></dd></dl>
+</section>
+<section id="tag_objects">
+<h3><a href="#tag_objects">Which databases, tables and columns carry each tag?</a></h3>
+<p>Lists every tagged object and column with the value of the tag.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT tag_name, tag_value, domain AS object_kind, object_database, object_schema, object_name, column_name
+FROM snowflake.account_usage.tag_references
+WHERE object_deleted IS NULL
+ORDER BY tag_name, tag_value, object_database, object_schema, object_name, column_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Only tags set directly are listed. A column can also inherit the tag of its table.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/tag_objects.sql">queries/protection/tag_objects.sql</a></dd></dl>
+</section>
+<section id="columns_with_personal_data">
+<h3><a href="#columns_with_personal_data">Which columns hold personal data?</a></h3>
+<p>Lists columns that Snowflake marked as personal data.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT object_database, object_schema, object_name, column_name,
+       MAX(IFF(tag_name = 'SEMANTIC_CATEGORY', tag_value, NULL)) AS kind_of_data,
+       MAX(IFF(tag_name = 'PRIVACY_CATEGORY', tag_value, NULL)) AS privacy
+FROM snowflake.account_usage.tag_references
+WHERE object_deleted IS NULL
+  AND tag_name IN ('SEMANTIC_CATEGORY', 'PRIVACY_CATEGORY')
+  AND column_name IS NOT NULL
+GROUP BY object_database, object_schema, object_name, column_name
+ORDER BY object_database, object_schema, object_name, column_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The two tags come from the classification of Snowflake. Empty means that it has not run, or found nothing.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/columns_with_personal_data.sql">queries/protection/columns_with_personal_data.sql</a></dd></dl>
+</section>
+<section id="column_masks">
+<h3><a href="#column_masks">Which columns have a mask?</a></h3>
+<p>Lists the columns that are masked, and by which policy.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT ref_database_name AS database_name, ref_schema_name AS schema_name, ref_entity_name AS table_name,
+       ref_column_name AS column_name, policy_name, policy_status, tag_name AS set_by_tag
+FROM snowflake.account_usage.policy_references
+WHERE policy_kind = 'MASKING_POLICY'
+ORDER BY database_name, schema_name, table_name, column_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>policy_status</code> must be ACTIVE. Any other value means that the mask does not work.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/column_masks.sql">queries/protection/column_masks.sql</a></dd></dl>
+</section>
+<section id="row_filters">
+<h3><a href="#row_filters">Which tables have a row filter?</a></h3>
+<p>Lists the tables whose rows are filtered per person, and by which policy.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT ref_database_name AS database_name, ref_schema_name AS schema_name, ref_entity_name AS table_name,
+       policy_name, ref_arg_column_names AS depends_on, policy_status
+FROM snowflake.account_usage.policy_references
+WHERE policy_kind = 'ROW_ACCESS_POLICY'
+ORDER BY database_name, schema_name, table_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>depends_on</code> names the columns the filter reads.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/row_filters.sql">queries/protection/row_filters.sql</a></dd></dl>
+</section>
+<section id="masking_policies">
+<h3><a href="#masking_policies">Which masking policies exist, and where are they attached?</a></h3>
+<p>Lists the masking policies and how many columns each one protects.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT p.policy_catalog AS database_name, p.policy_schema AS schema_name, p.policy_name, p.policy_owner,
+       COUNT(r.ref_column_name) AS columns_masked, p.last_altered
+FROM snowflake.account_usage.masking_policies p
+LEFT JOIN snowflake.account_usage.policy_references r ON r.policy_id = p.policy_id
+WHERE p.deleted IS NULL
+GROUP BY p.policy_catalog, p.policy_schema, p.policy_name, p.policy_owner, p.last_altered
+ORDER BY columns_masked, p.policy_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Zero columns: the policy exists but protects nothing.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/masking_policies.sql">queries/protection/masking_policies.sql</a></dd></dl>
+</section>
+<section id="policies_by_kind">
+<h3><a href="#policies_by_kind">How many tables carry a policy, by kind?</a></h3>
+<p>Counts for each kind of policy how many objects and columns it is set on.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT policy_kind, policy_status, COUNT(DISTINCT policy_id) AS policies,
+       COUNT(DISTINCT ref_database_name, ref_schema_name, ref_entity_name) AS objects,
+       COUNT(ref_column_name) AS columns
+FROM snowflake.account_usage.policy_references
+GROUP BY policy_kind, policy_status
+ORDER BY policy_kind;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One line per kind and status. Anything that is not ACTIVE needs a look.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/policies_by_kind.sql">queries/protection/policies_by_kind.sql</a></dd></dl>
+</section>
+<section id="last_classification">
+<h3><a href="#last_classification">When was each table last checked for personal data?</a></h3>
+<p>Shows for each table when Snowflake last looked for personal data in it.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT t.table_catalog AS database_name, t.table_schema AS schema_name, t.table_name, t.row_count,
+       c.status, c.last_classified_on
+FROM snowflake.account_usage.tables t
+LEFT JOIN snowflake.account_usage.data_classification_latest c ON c.table_id = t.table_id
+WHERE t.deleted IS NULL
+  AND t.table_type = 'BASE TABLE'
+  AND t.table_schema &lt;&gt; 'INFORMATION_SCHEMA'
+ORDER BY c.last_classified_on NULLS FIRST, t.row_count DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>last_classified_on</code> empty means never. System schemas are left out.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/last_classification.sql">queries/protection/last_classification.sql</a></dd></dl>
+</section>
+<section id="data_quality_rule_results">
+<h3><a href="#data_quality_rule_results">Which data quality rules exist, and do they run?</a></h3>
+<p>Lists the data quality rules, the table each one watches and its schedule.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT ref_database_name AS database_name, ref_schema_name AS schema_name, ref_entity_name AS table_name,
+       metric_name AS rule, ref_arguments AS on_columns, schedule, schedule_status
+FROM snowflake.account_usage.data_metric_function_references
+ORDER BY database_name, schema_name, table_name, rule;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>schedule_status</code> tells whether the rule runs. For the measured values read <code>SNOWFLAKE.LOCAL.DATA_QUALITY_MONITORING_RESULTS</code>.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/data_quality_rule_results.sql">queries/protection/data_quality_rule_results.sql</a></dd></dl>
+</section>
+<section id="file_downloads">
+<h3><a href="#file_downloads">Who took files out: downloads from stages and unloads?</a></h3>
+<p>Shows who wrote data to files or fetched files in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT user_name, TO_DATE(start_time) AS day, query_type, COUNT(*) AS times, SUM(rows_unloaded) AS rows_written
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+  AND query_type IN ('UNLOAD', 'GET_FILES')
+  AND execution_status = 'SUCCESS'
+GROUP BY user_name, TO_DATE(start_time), query_type
+ORDER BY day DESC, rows_written DESC NULLS LAST;</code></pre></div>
+<dl><dt>How to read it</dt><dd>UNLOAD is COPY INTO a stage, GET_FILES fetches files to a computer. Results saved from a tool are not in here.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/protection/file_downloads.sql">queries/protection/file_downloads.sql</a></dd></dl>
+</section>
+<h2 id="area-objects">What exists</h2>
+<section id="object_counts">
+<h3><a href="#object_counts">How many databases, tables, views and users are there?</a></h3>
+<p>Counts databases, schemas, tables, views, users, roles and more.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT 'databases' AS kind, COUNT(*) AS objects FROM snowflake.account_usage.databases WHERE deleted IS NULL
+UNION ALL SELECT 'schemas', COUNT(*) FROM snowflake.account_usage.schemata WHERE deleted IS NULL
+UNION ALL SELECT 'tables', COUNT(*) FROM snowflake.account_usage.tables WHERE deleted IS NULL AND table_type = 'BASE TABLE'
+UNION ALL SELECT 'views', COUNT(*) FROM snowflake.account_usage.views WHERE deleted IS NULL
+UNION ALL SELECT 'stages', COUNT(*) FROM snowflake.account_usage.stages WHERE deleted IS NULL
+UNION ALL SELECT 'pipes', COUNT(*) FROM snowflake.account_usage.pipes WHERE deleted IS NULL
+UNION ALL SELECT 'functions', COUNT(*) FROM snowflake.account_usage.functions WHERE deleted IS NULL
+UNION ALL SELECT 'procedures', COUNT(*) FROM snowflake.account_usage.procedures WHERE deleted IS NULL
+UNION ALL SELECT 'users', COUNT(*) FROM snowflake.account_usage.users WHERE deleted_on IS NULL
+UNION ALL SELECT 'roles', COUNT(*) FROM snowflake.account_usage.roles WHERE deleted_on IS NULL
+ORDER BY objects DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A quick size of the account. Dropped objects are not counted.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/objects/object_counts.sql">queries/objects/object_counts.sql</a></dd></dl>
+</section>
+<section id="tables_by_type">
+<h3><a href="#tables_by_type">How many tables of each type are in each database?</a></h3>
+<p>Counts the tables per database and kind, with rows and size.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog AS database_name, table_type, is_transient, COUNT(*) AS tables,
+       SUM(row_count) AS table_rows, ROUND(SUM(bytes) / POWER(1024, 3), 1) AS gb
+FROM snowflake.account_usage.tables
+WHERE deleted IS NULL
+  AND table_schema &lt;&gt; 'INFORMATION_SCHEMA'
+GROUP BY table_catalog, table_type, is_transient
+ORDER BY gb DESC NULLS LAST;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Temporary and transient tables are not kept for a restore after they are gone.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/objects/tables_by_type.sql">queries/objects/tables_by_type.sql</a></dd></dl>
+</section>
+<section id="views">
+<h3><a href="#views">Which views exist?</a></h3>
+<p>Lists the views with owner and whether they are secure.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog AS database_name, table_schema AS schema_name, table_name AS view_name, table_owner AS owner,
+       is_secure, created, last_ddl, last_ddl_by
+FROM snowflake.account_usage.views
+WHERE deleted IS NULL
+  AND table_schema &lt;&gt; 'INFORMATION_SCHEMA'
+ORDER BY database_name, schema_name, view_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A secure view hides its text and some of its inner workings from people who may only read it.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/objects/views.sql">queries/objects/views.sql</a></dd></dl>
+</section>
+<section id="column_list">
+<h3><a href="#column_list">Which columns does each table have?</a></h3>
+<p>Lists all columns with type and comment, as a data dictionary.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog AS database_name, table_schema AS schema_name, table_name, ordinal_position AS position,
+       column_name, data_type, is_nullable, comment
+FROM snowflake.account_usage.columns
+WHERE deleted IS NULL
+  AND table_schema &lt;&gt; 'INFORMATION_SCHEMA'
+ORDER BY database_name, schema_name, table_name, position;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Columns without a comment are the ones to describe first. Add a filter on one database for a large account.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/objects/column_list.sql">queries/objects/column_list.sql</a></dd></dl>
+</section>
+<section id="table_changes">
+<h3><a href="#table_changes">Who created, changed or dropped a table, and when?</a></h3>
+<p>Lists tables that were created, changed or dropped in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog AS database_name, table_schema AS schema_name, table_name, created, last_ddl, last_ddl_by, deleted
+FROM snowflake.account_usage.tables
+WHERE GREATEST(created, COALESCE(last_ddl, created), COALESCE(deleted, created)) &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+ORDER BY GREATEST(created, COALESCE(last_ddl, created), COALESCE(deleted, created)) DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>last_ddl_by</code> is the user of the last change. A drop has no user here; look for it in the query history.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/objects/table_changes.sql">queries/objects/table_changes.sql</a></dd></dl>
+</section>
+<section id="view_sources">
+<h3><a href="#view_sources">Which view is built on which table?</a></h3>
+<p>Lists which view or function is built on which table.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT referenced_database || '.' || referenced_schema || '.' || referenced_object_name AS source,
+       referenced_object_domain AS source_kind,
+       referencing_database || '.' || referencing_schema || '.' || referencing_object_name AS built_on_it,
+       referencing_object_domain AS kind
+FROM snowflake.account_usage.object_dependencies
+ORDER BY source, built_on_it;</code></pre></div>
+<dl><dt>How to read it</dt><dd>These links come from the definitions. Tables filled by a job or by a tool are not linked here.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/objects/view_sources.sql">queries/objects/view_sources.sql</a></dd></dl>
+</section>
+<section id="column_readers">
+<h3><a href="#column_readers">Who reads each column, and when last?</a></h3>
+<p>Shows who read which column of one table in the last 30 days. Put your table name into the filter.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT c.value:columnName::VARCHAR AS column_name, a.user_name, COUNT(DISTINCT a.query_id) AS queries,
+       MAX(a.query_start_time) AS last_read
+FROM snowflake.account_usage.access_history a,
+     LATERAL FLATTEN(input =&gt; a.base_objects_accessed) o,
+     LATERAL FLATTEN(input =&gt; o.value:columns) c
+WHERE a.query_start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+  AND o.value:objectName::VARCHAR = 'MY_DB.MY_SCHEMA.MY_TABLE'
+GROUP BY column_name, a.user_name
+ORDER BY queries DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Needs Enterprise Edition. A column with no row was not read.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE; Enterprise Edition</dd><dt>File</dt><dd><a href="queries/objects/column_readers.sql">queries/objects/column_readers.sql</a></dd></dl>
+</section>
+<section id="most_read_tables">
+<h3><a href="#most_read_tables">Which tables are read most, and by how many users?</a></h3>
+<p>Shows how often each table was read in the last 30 days, by how many people, and when last.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT o.value:objectName::VARCHAR AS table_name, COUNT(DISTINCT a.query_id) AS queries,
+       COUNT(DISTINCT a.user_name) AS people, MAX(a.query_start_time) AS last_read
+FROM snowflake.account_usage.access_history a,
+     LATERAL FLATTEN(input =&gt; a.base_objects_accessed) o
+WHERE a.query_start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+  AND o.value:objectDomain::VARCHAR = 'Table'
+GROUP BY table_name
+ORDER BY queries DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Needs Enterprise Edition. Reading through a view counts for the table below it.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE; Enterprise Edition</dd><dt>File</dt><dd><a href="queries/objects/most_read_tables.sql">queries/objects/most_read_tables.sql</a></dd></dl>
+</section>
+<section id="iceberg">
+<h3><a href="#iceberg">Which Iceberg tables exist, and how big are they?</a></h3>
+<p>Lists the Iceberg tables with rows and size.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog AS database_name, table_schema AS schema_name, table_name, table_owner AS owner,
+       row_count, ROUND(bytes / POWER(1024, 3), 2) AS gb, created
+FROM snowflake.account_usage.tables
+WHERE deleted IS NULL
+  AND is_iceberg = 'YES'
+ORDER BY gb DESC NULLS LAST;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The files lie in your own cloud storage, so Snowflake does not bill their storage.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/objects/iceberg.sql">queries/objects/iceberg.sql</a></dd></dl>
+</section>
+<section id="search_optimization">
+<h3><a href="#search_optimization">On which tables is Search Optimization on?</a></h3>
+<p>Lists the tables with search optimization and how far it is built.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW TABLES IN ACCOUNT;
+SELECT "database_name" AS database_name, "schema_name" AS schema_name, "name" AS table_name,
+       "search_optimization_progress" AS percent_built,
+       ROUND("search_optimization_bytes" / POWER(1024, 3), 2) AS index_gb
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+WHERE "search_optimization" = 'ON'
+ORDER BY index_gb DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Below 100 percent the index is still being built and helps only in part.</dd><dt>Needs</dt><dd>Any role; shows only what the role can see</dd><dt>Test</dt><dd>Our test account cannot answer this command. It is checked by reading only.</dd><dt>File</dt><dd><a href="queries/objects/search_optimization.sql">queries/objects/search_optimization.sql</a></dd></dl>
+</section>
+<section id="streamlit_access">
+<h3><a href="#streamlit_access">Who used each Streamlit app, and when?</a></h3>
+<p>Shows who used Streamlit apps in the last 30 days, and how many queries they ran.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT TRY_PARSE_JSON(query_tag):StreamlitName::VARCHAR AS app, user_name,
+       COUNT(*) AS queries, COUNT(DISTINCT TO_DATE(start_time)) AS days, MAX(start_time) AS last_used
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+  AND query_tag LIKE '%StreamlitName%'
+GROUP BY app, user_name
+ORDER BY last_used DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Snowflake marks the queries of an app in the query tag. Apps that run no query do not appear.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/objects/streamlit_access.sql">queries/objects/streamlit_access.sql</a></dd></dl>
+</section>
+<section id="behavior_change_bundles">
+<h3><a href="#behavior_change_bundles">Which Snowflake behaviour changes are on or off here?</a></h3>
+<p>Lists the coming changes in how Snowflake works, and whether they are already on.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT b.value:name::VARCHAR AS bundle, b.value:isDefault::BOOLEAN AS on_by_default, b.value:isEnabled::BOOLEAN AS is_on
+FROM (SELECT PARSE_JSON(SYSTEM$SHOW_ACTIVE_BEHAVIOR_CHANGE_BUNDLES()) AS list) l,
+     LATERAL FLATTEN(input =&gt; l.list) b
+ORDER BY bundle;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A bundle that is DISABLED today is switched on later by Snowflake. Test it before.</dd><dt>Needs</dt><dd>Not named in the documentation; try ACCOUNTADMIN</dd><dt>File</dt><dd><a href="queries/objects/behavior_change_bundles.sql">queries/objects/behavior_change_bundles.sql</a></dd></dl>
+</section>
+<section id="accounts">
+<h3><a href="#accounts">Which accounts does the organisation have?</a></h3>
+<p>Lists the accounts of the organization with region and edition.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT account_name, region, edition, is_locked, created_on, comment
+FROM snowflake.organization_usage.accounts
+WHERE deleted_on IS NULL
+ORDER BY account_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Works only in the account that holds the organization data.</dd><dt>Needs</dt><dd>ORGANIZATION_BILLING_VIEWER, in the organisation account</dd><dt>File</dt><dd><a href="queries/objects/accounts.sql">queries/objects/accounts.sql</a></dd></dl>
+</section>
+<section id="data_freshness">
+<h3><a href="#data_freshness">How fresh are the Snowflake usage views?</a></h3>
+<p>Shows the newest row of the main system views, and how old it is.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT 'query_history' AS view_name, MAX(start_time) AS newest, DATEDIFF(minute, MAX(start_time), CURRENT_TIMESTAMP()) AS minutes_behind
+FROM snowflake.account_usage.query_history
+UNION ALL
+SELECT 'login_history', MAX(event_timestamp), DATEDIFF(minute, MAX(event_timestamp), CURRENT_TIMESTAMP())
+FROM snowflake.account_usage.login_history
+UNION ALL
+SELECT 'warehouse_metering_history', MAX(end_time), DATEDIFF(minute, MAX(end_time), CURRENT_TIMESTAMP())
+FROM snowflake.account_usage.warehouse_metering_history
+UNION ALL
+SELECT 'metering_history', MAX(end_time), DATEDIFF(minute, MAX(end_time), CURRENT_TIMESTAMP())
+FROM snowflake.account_usage.metering_history
+UNION ALL
+SELECT 'task_history', MAX(completed_time), DATEDIFF(minute, MAX(completed_time), CURRENT_TIMESTAMP())
+FROM snowflake.account_usage.task_history
+ORDER BY minutes_behind DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>These views are always behind, by minutes up to a day. Do not read a missing last hour as zero.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/objects/data_freshness.sql">queries/objects/data_freshness.sql</a></dd></dl>
+</section>
+<section id="inbound_databases">
+<h3><a href="#inbound_databases">Which databases come from another account?</a></h3>
+<p>Lists the databases that come from another account.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW DATABASES;
+SELECT "name" AS database_name, "origin" AS origin, "owner" AS owner, "created_on" AS since
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+WHERE "kind" = 'IMPORTED DATABASE'
+ORDER BY database_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>origin</code> names the share. You pay for the queries on them, not for the storage.</dd><dt>Needs</dt><dd>Any role; shows only what the role can see</dd><dt>File</dt><dd><a href="queries/objects/inbound_databases.sql">queries/objects/inbound_databases.sql</a></dd></dl>
+</section>
+<h2 id="area-storage">Tables and storage</h2>
+<section id="storage_by_day">
+<h3><a href="#storage_by_day">How does storage grow day by day?</a></h3>
+<p>Shows the stored data of the whole account per day, in terabytes.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT usage_date, ROUND(storage_bytes / POWER(1024, 4), 3) AS tables_tb,
+       ROUND(stage_bytes / POWER(1024, 4), 3) AS stages_tb,
+       ROUND(failsafe_bytes / POWER(1024, 4), 3) AS fail_safe_tb
+FROM snowflake.account_usage.storage_usage
+WHERE usage_date &gt;= DATEADD(day, -90, CURRENT_DATE())
+ORDER BY usage_date DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>fail_safe_tb</code> is the 7-day copy only Snowflake can restore. It costs the same as live data.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/storage/storage_by_day.sql">queries/storage/storage_by_day.sql</a></dd></dl>
+</section>
+<section id="table_storage">
+<h3><a href="#table_storage">How big is each table, with its history?</a></h3>
+<p>Lists the biggest tables, split into live data, history and fail-safe copy.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog AS database_name, table_schema AS schema_name, table_name,
+       ROUND(active_bytes / POWER(1024, 3), 1) AS live_gb,
+       ROUND(time_travel_bytes / POWER(1024, 3), 1) AS history_gb,
+       ROUND(failsafe_bytes / POWER(1024, 3), 1) AS fail_safe_gb
+FROM snowflake.account_usage.table_storage_metrics
+WHERE NOT deleted
+ORDER BY active_bytes + time_travel_bytes + failsafe_bytes DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>history_gb</code> is Time Travel. It grows when a table is rewritten often.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/storage/table_storage.sql">queries/storage/table_storage.sql</a></dd></dl>
+</section>
+<section id="database_storage">
+<h3><a href="#database_storage">How big is each database, on average per day?</a></h3>
+<p>Shows the average size of each database in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT database_name, ROUND(AVG(average_database_bytes) / POWER(1024, 3), 1) AS data_gb,
+       ROUND(AVG(average_failsafe_bytes) / POWER(1024, 3), 1) AS fail_safe_gb
+FROM snowflake.account_usage.database_storage_usage_history
+WHERE usage_date &gt;= DATEADD(day, -30, CURRENT_DATE())
+GROUP BY database_name
+ORDER BY data_gb DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The bill counts the average of the month, not the size of today.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/storage/database_storage.sql">queries/storage/database_storage.sql</a></dd></dl>
+</section>
+<section id="table_rows_monthly">
+<h3><a href="#table_rows_monthly">How many rows come and go per table and month?</a></h3>
+<p>Shows how many rows each table gained and lost per month.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT DATE_TRUNC(month, start_time) AS month, database_name, schema_name, table_name,
+       SUM(rows_added) AS rows_added, SUM(rows_removed) AS rows_removed,
+       SUM(rows_added) - SUM(rows_removed) AS net_rows
+FROM snowflake.account_usage.table_dml_history
+WHERE start_time &gt;= DATEADD(month, -6, CURRENT_TIMESTAMP())
+GROUP BY month, database_name, schema_name, table_name
+ORDER BY month DESC, net_rows DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>net_rows</code> is what the table grew. Large numbers on both sides mean that it is rewritten.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/storage/table_rows_monthly.sql">queries/storage/table_rows_monthly.sql</a></dd></dl>
+</section>
+<section id="tables_rewritten_most">
+<h3><a href="#tables_rewritten_most">Which tables are rewritten most?</a></h3>
+<p>Shows which tables had the most rows changed or deleted in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT database_name, schema_name, table_name, SUM(rows_added) AS rows_added,
+       SUM(rows_updated) AS rows_updated, SUM(rows_removed) AS rows_removed,
+       COUNT(DISTINCT TO_DATE(start_time)) AS days_with_changes
+FROM snowflake.account_usage.table_dml_history
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY database_name, schema_name, table_name
+ORDER BY SUM(rows_updated) + SUM(rows_removed) DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Every changed row keeps its old version for a while, so these tables carry the longest history.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/storage/tables_rewritten_most.sql">queries/storage/tables_rewritten_most.sql</a></dd></dl>
+</section>
+<section id="stage_storage">
+<h3><a href="#stage_storage">How much space do files in stages take?</a></h3>
+<p>Shows the size of all internal stages per day.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT usage_date, ROUND(average_stage_bytes / POWER(1024, 3), 1) AS stages_gb
+FROM snowflake.account_usage.stage_storage_usage_history
+WHERE usage_date &gt;= DATEADD(day, -90, CURRENT_DATE())
+ORDER BY usage_date DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A line that only goes up means that files are loaded but not removed.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/storage/stage_storage.sql">queries/storage/stage_storage.sql</a></dd></dl>
+</section>
+<section id="oldest_untouched_tables">
+<h3><a href="#oldest_untouched_tables">Which tables have not changed for the longest time?</a></h3>
+<p>Lists the tables that have not changed for the longest time, with their size.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog AS database_name, table_schema AS schema_name, table_name, table_owner AS owner, row_count,
+       ROUND(bytes / POWER(1024, 3), 2) AS gb, last_altered,
+       DATEDIFF(day, last_altered, CURRENT_TIMESTAMP()) AS days_unchanged
+FROM snowflake.account_usage.tables
+WHERE deleted IS NULL
+  AND table_type = 'BASE TABLE'
+ORDER BY last_altered
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Not changed does not mean not used: a list of countries rarely changes. Check who reads it before you drop it.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/storage/oldest_untouched_tables.sql">queries/storage/oldest_untouched_tables.sql</a></dd></dl>
+</section>
+<section id="backups">
+<h3><a href="#backups">Which backups exist, and how big are they?</a></h3>
+<p>Lists the backup sets, what they protect and how large they are.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT s.name AS backup_set, s.object_kind, s.object_catalog_name AS database_name, s.object_schema_name AS schema_name,
+       s.object_name, s.created, COUNT(u.backup_id) AS backups,
+       ROUND(SUM(u.incremental_bytes_from_previous_backup) / POWER(1024, 3), 2) AS gb
+FROM snowflake.account_usage.backup_sets s
+LEFT JOIN snowflake.account_usage.backup_storage_usage u ON u.backup_set_id = s.id
+WHERE s.deleted IS NULL
+GROUP BY s.name, s.object_kind, s.object_catalog_name, s.object_schema_name, s.object_name, s.created
+ORDER BY gb DESC NULLS LAST;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>gb</code> adds up what each backup stores beyond the one before it.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/storage/backups.sql">queries/storage/backups.sql</a></dd></dl>
+</section>
+<h2 id="area-queries">Queries</h2>
+<section id="queries_last_hour">
+<h3><a href="#queries_last_hour">What ran in the last hour, and did it work?</a></h3>
+<p>Lists the newest queries of the last hour, without the delay of the other views.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT start_time, user_name, warehouse_name, execution_status, ROUND(total_elapsed_time / 1000, 1) AS seconds,
+       error_message, LEFT(query_text, 100) AS query_start
+FROM TABLE(snowflake.information_schema.query_history(
+       END_TIME_RANGE_START =&gt; DATEADD(hour, -1, CURRENT_TIMESTAMP()), RESULT_LIMIT =&gt; 1000))
+ORDER BY start_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Shows your own queries, and those of others only if your role may see them. It looks at the newest 1,000 queries.</dd><dt>Needs</dt><dd>Any role; more with MONITOR</dd><dt>File</dt><dd><a href="queries/queries/queries_last_hour.sql">queries/queries/queries_last_hour.sql</a></dd></dl>
+</section>
+<section id="failed_queries_by_day">
+<h3><a href="#failed_queries_by_day">How many queries failed each day?</a></h3>
+<p>Shows per day how many queries ran and how many failed.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT TO_DATE(start_time) AS day, COUNT(*) AS queries, COUNT_IF(execution_status = 'FAIL') AS failed,
+       ROUND(100 * COUNT_IF(execution_status = 'FAIL') / COUNT(*), 1) AS failed_percent
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY TO_DATE(start_time)
+ORDER BY day DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Look for a day that stands out, then use <code>failed_queries</code> for the reason.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/failed_queries_by_day.sql">queries/queries/failed_queries_by_day.sql</a></dd></dl>
+</section>
+<section id="failed_queries">
+<h3><a href="#failed_queries">Which errors come up most?</a></h3>
+<p>Lists the errors of the last 7 days, most frequent first.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT error_code, LEFT(error_message, 150) AS error, COUNT(*) AS times, COUNT(DISTINCT user_name) AS users,
+       MAX(start_time) AS last_time
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND execution_status = 'FAIL'
+GROUP BY error_code, LEFT(error_message, 150)
+ORDER BY times DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Many errors of one kind from one user usually come from a job that tries again and again.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/failed_queries.sql">queries/queries/failed_queries.sql</a></dd></dl>
+</section>
+<section id="longest_queries">
+<h3><a href="#longest_queries">Which queries run longest?</a></h3>
+<p>Lists the 100 longest queries of the last 7 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT query_id, user_name, warehouse_name, start_time, ROUND(total_elapsed_time / 1000) AS seconds,
+       ROUND(queued_overload_time / 1000) AS waited_s, LEFT(query_text, 100) AS query_start
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -7, CURRENT_TIMESTAMP())
+ORDER BY total_elapsed_time DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>waited_s</code> is time in the queue. A long query with a long wait needs another warehouse, not another text.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/longest_queries.sql">queries/queries/longest_queries.sql</a></dd></dl>
+</section>
+<section id="large_result_sets">
+<h3><a href="#large_result_sets">Which queries send very large results to a tool?</a></h3>
+<p>Lists the queries that returned the most rows to a person or a tool in the last 7 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT query_id, user_name, start_time, rows_produced,
+       ROUND(bytes_written_to_result / POWER(1024, 2), 1) AS result_mb, LEFT(query_text, 100) AS query_start
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND query_type = 'SELECT'
+  AND rows_produced &gt; 100000
+ORDER BY rows_produced DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A million rows on a screen are rarely read. Often a filter or a LIMIT is missing.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/large_result_sets.sql">queries/queries/large_result_sets.sql</a></dd></dl>
+</section>
+<section id="queries_by_tool">
+<h3><a href="#queries_by_tool">Which tools send queries?</a></h3>
+<p>Shows which tools send queries, with number of queries and people.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT s.client_application_id AS tool, COUNT(*) AS queries, COUNT(DISTINCT q.user_name) AS people,
+       MAX(q.start_time) AS last_used
+FROM snowflake.account_usage.query_history q
+JOIN snowflake.account_usage.sessions s ON s.session_id = q.session_id
+WHERE q.start_time &gt;= DATEADD(day, -7, CURRENT_TIMESTAMP())
+GROUP BY s.client_application_id
+ORDER BY queries DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The name is what the tool says about itself, for example a driver with its version.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/queries_by_tool.sql">queries/queries/queries_by_tool.sql</a></dd></dl>
+</section>
+<section id="queries_by_hour">
+<h3><a href="#queries_by_hour">At which hours is the account busy?</a></h3>
+<p>Shows how many queries run in each hour of the day, per warehouse.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT warehouse_name, HOUR(start_time) AS hour_of_day, COUNT(*) AS queries,
+       ROUND(AVG(total_elapsed_time) / 1000, 1) AS average_s
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -14, CURRENT_TIMESTAMP())
+  AND warehouse_name IS NOT NULL
+GROUP BY warehouse_name, HOUR(start_time)
+ORDER BY warehouse_name, hour_of_day;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Hours are in the time zone of your session. It shows when a warehouse is really needed.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/queries_by_hour.sql">queries/queries/queries_by_hour.sql</a></dd></dl>
+</section>
+<section id="queuing_overload">
+<h3><a href="#queuing_overload">When do queries wait for a free slot?</a></h3>
+<p>Shows per warehouse and day how many queries had to wait because it was full.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT warehouse_name, TO_DATE(start_time) AS day, COUNT(*) AS queries,
+       COUNT_IF(queued_overload_time &gt; 0) AS waited,
+       ROUND(MAX(queued_overload_time) / 1000) AS longest_wait_s
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -14, CURRENT_TIMESTAMP())
+  AND warehouse_name IS NOT NULL
+GROUP BY warehouse_name, TO_DATE(start_time)
+HAVING waited &gt; 0
+ORDER BY waited DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Some waiting at peak times is normal. Many queries that wait every day are not.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/queuing_overload.sql">queries/queries/queuing_overload.sql</a></dd></dl>
+</section>
+<section id="spilling_queries">
+<h3><a href="#spilling_queries">Which queries run out of memory?</a></h3>
+<p>Lists queries that did not fit into memory and wrote to disk.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT query_id, user_name, warehouse_name, warehouse_size, ROUND(total_elapsed_time / 1000) AS seconds,
+       ROUND(bytes_spilled_to_local_storage / POWER(1024, 3), 1) AS local_gb,
+       ROUND(bytes_spilled_to_remote_storage / POWER(1024, 3), 1) AS remote_gb
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND bytes_spilled_to_local_storage + bytes_spilled_to_remote_storage &gt; 0
+ORDER BY remote_gb DESC, local_gb DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>remote_gb</code> is the slow kind. A larger warehouse, or less data per step, helps.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/spilling_queries.sql">queries/queries/spilling_queries.sql</a></dd></dl>
+</section>
+<section id="table_pruning_gap">
+<h3><a href="#table_pruning_gap">Which tables are read almost in full?</a></h3>
+<p>Shows for each table which share of its blocks was really read.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT database_name, schema_name, table_name, SUM(num_queries) AS queries,
+       SUM(partitions_scanned) AS blocks_read, SUM(partitions_pruned) AS blocks_skipped,
+       ROUND(100 * SUM(partitions_scanned) / NULLIF(SUM(partitions_scanned) + SUM(partitions_pruned), 0), 1) AS percent_read
+FROM snowflake.account_usage.table_query_pruning_history
+WHERE interval_start_time &gt;= DATEADD(day, -7, CURRENT_TIMESTAMP())
+GROUP BY database_name, schema_name, table_name
+ORDER BY blocks_read DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Snowflake skips blocks that cannot match the filter. Close to 100 percent on a large table means nothing was skipped.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/table_pruning_gap.sql">queries/queries/table_pruning_gap.sql</a></dd></dl>
+</section>
+<section id="repeated_query_shapes">
+<h3><a href="#repeated_query_shapes">Which queries run again and again?</a></h3>
+<p>Groups queries that differ only in their values, and shows which run most often.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT query_parameterized_hash AS shape, COUNT(*) AS runs, COUNT(DISTINCT user_name) AS users,
+       ROUND(SUM(total_elapsed_time) / 1000) AS total_s, ROUND(AVG(total_elapsed_time) / 1000, 1) AS average_s,
+       ANY_VALUE(LEFT(query_text, 100)) AS example
+FROM snowflake.account_usage.query_history
+WHERE start_time &gt;= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND query_parameterized_hash IS NOT NULL
+GROUP BY query_parameterized_hash
+HAVING COUNT(*) &gt;= 10
+ORDER BY total_s DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Improving one query that runs 5,000 times helps more than improving the slowest one.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/repeated_query_shapes.sql">queries/queries/repeated_query_shapes.sql</a></dd></dl>
+</section>
+<section id="query_insights">
+<h3><a href="#query_insights">What does Snowflake itself say about slow queries?</a></h3>
+<p>Counts the hints that Snowflake itself gives on slow queries.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT insight_type_id AS hint, insight_topic AS topic, is_opportunity, COUNT(*) AS times,
+       COUNT(DISTINCT query_parameterized_hash) AS query_shapes, ANY_VALUE(query_id) AS example_query
+FROM snowflake.account_usage.query_insights
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY insight_type_id, insight_topic, is_opportunity
+ORDER BY times DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>is_opportunity</code> marks the hints where something can be improved.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/queries/query_insights.sql">queries/queries/query_insights.sql</a></dd></dl>
+</section>
+<section id="query_steps">
+<h3><a href="#query_steps">Which step of this one query took the time?</a></h3>
+<p>Shows the steps of one query and which of them took the time. Run it right after your query, or put in its id.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT step_id, operator_id, operator_type,
+       operator_statistics:input_rows::NUMBER AS rows_in,
+       operator_statistics:output_rows::NUMBER AS rows_out,
+       ROUND(100 * execution_time_breakdown:overall_percentage::FLOAT, 1) AS percent_of_time
+FROM TABLE(GET_QUERY_OPERATOR_STATS(LAST_QUERY_ID()))
+ORDER BY percent_of_time DESC NULLS LAST;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>percent_of_time</code> tells where to look. Many more rows out than in at a join means the join multiplies rows.</dd><dt>Needs</dt><dd>OPERATE or MONITOR on the warehouse, or your own query</dd><dt>Test</dt><dd>Our test account cannot answer this command. It is checked by reading only.</dd><dt>File</dt><dd><a href="queries/queries/query_steps.sql">queries/queries/query_steps.sql</a></dd></dl>
+</section>
+<section id="query_time_limit">
+<h3><a href="#query_time_limit">Is there a time limit for queries?</a></h3>
+<p>Shows after how many seconds a query is stopped, for the account and for waiting queries.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW PARAMETERS LIKE 'STATEMENT%TIMEOUT_IN_SECONDS' IN ACCOUNT;
+SELECT "key" AS setting, "value" AS seconds, "default" AS default_seconds, "level" AS set_at
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+ORDER BY setting;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The default is 172800 seconds, two days. A warehouse or a user can have its own, shorter limit.</dd><dt>Needs</dt><dd>An admin role</dd><dt>File</dt><dd><a href="queries/queries/query_time_limit.sql">queries/queries/query_time_limit.sql</a></dd></dl>
+</section>
+<h2 id="area-compute">Warehouses and clusters</h2>
+<section id="warehouses">
+<h3><a href="#warehouses">Which warehouses exist, and how are they set?</a></h3>
+<p>Lists the warehouses with size, state and the time after which they stop.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW WAREHOUSES;
+SELECT "name" AS warehouse, "state" AS state, "size" AS size, "min_cluster_count" AS min_clusters,
+       "max_cluster_count" AS max_clusters, "auto_suspend" AS auto_suspend, "auto_resume" AS auto_resume,
+       "owner" AS owner, "comment" AS comment
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+ORDER BY warehouse;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>auto_suspend</code> is in seconds. Empty or 0 means that the warehouse never stops by itself.</dd><dt>Needs</dt><dd>Any role; shows only what the role can see</dd><dt>File</dt><dd><a href="queries/compute/warehouses.sql">queries/compute/warehouses.sql</a></dd></dl>
+</section>
+<section id="warehouse_load_now">
+<h3><a href="#warehouse_load_now">How busy is this warehouse right now?</a></h3>
+<p>Shows how busy one warehouse is right now. Put its name into the query.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT start_time, end_time, avg_running, avg_queued_load, avg_queued_provisioning, avg_blocked
+FROM TABLE(snowflake.information_schema.warehouse_load_history(
+       DATE_RANGE_START =&gt; DATEADD(hour, -6, CURRENT_TIMESTAMP()), WAREHOUSE_NAME =&gt; 'MY_WAREHOUSE'))
+ORDER BY start_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>avg_running</code> is the average number of queries at a time. <code>avg_queued_load</code> above zero means that queries wait.</dd><dt>Needs</dt><dd>MONITOR USAGE, or MONITOR on the warehouse</dd><dt>File</dt><dd><a href="queries/compute/warehouse_load_now.sql">queries/compute/warehouse_load_now.sql</a></dd></dl>
+</section>
+<section id="warehouse_starts_and_stops">
+<h3><a href="#warehouse_starts_and_stops">When did each warehouse start and stop?</a></h3>
+<p>Shows when each warehouse was started and stopped in the last 7 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT timestamp, warehouse_name, event_name, event_reason, size
+FROM snowflake.account_usage.warehouse_events_history
+WHERE timestamp &gt;= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND event_name IN ('RESUME_WAREHOUSE', 'SUSPEND_WAREHOUSE')
+  AND event_state = 'COMPLETED'
+ORDER BY warehouse_name, timestamp DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One row per event. Many starts a day are normal with a short stop time.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/compute/warehouse_starts_and_stops.sql">queries/compute/warehouse_starts_and_stops.sql</a></dd></dl>
+</section>
+<section id="warehouse_started_by">
+<h3><a href="#warehouse_started_by">Who starts each warehouse?</a></h3>
+<p>Shows whose queries start which warehouse, and how often.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT warehouse_name, user_name, COUNT(*) AS starts, MAX(timestamp) AS last_start
+FROM snowflake.account_usage.warehouse_events_history
+WHERE timestamp &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+  AND event_name = 'RESUME_WAREHOUSE'
+GROUP BY warehouse_name, user_name
+ORDER BY starts DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Snowflake writes down the user of the query that woke the warehouse. Without a name it was started by hand or by a schedule.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/compute/warehouse_started_by.sql">queries/compute/warehouse_started_by.sql</a></dd></dl>
+</section>
+<h2 id="area-pipelines">Loads, jobs and pipelines</h2>
+<section id="table_writers">
+<h3><a href="#table_writers">Who writes to each table, and when last?</a></h3>
+<p>Shows which users or jobs write to which table, by kind of statement.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT o.value:objectName::VARCHAR AS table_name, a.user_name, q.query_type, COUNT(*) AS times, MAX(a.query_start_time) AS last_write
+FROM snowflake.account_usage.access_history a
+JOIN snowflake.account_usage.query_history q ON q.query_id = a.query_id,
+     LATERAL FLATTEN(input =&gt; a.objects_modified) o
+WHERE a.query_start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY table_name, a.user_name, q.query_type
+ORDER BY times DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Needs Enterprise Edition. Two writers on one table are worth a question.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE; Enterprise Edition</dd><dt>File</dt><dd><a href="queries/pipelines/table_writers.sql">queries/pipelines/table_writers.sql</a></dd></dl>
+</section>
+<section id="load_results">
+<h3><a href="#load_results">Which loads failed or lost rows?</a></h3>
+<p>Shows per table how many files were loaded and how many failed.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog_name AS database_name, table_schema_name AS schema_name, table_name, COUNT(*) AS files,
+       COUNT_IF(status = 'Loaded') AS loaded, COUNT_IF(status &lt;&gt; 'Loaded') AS not_loaded,
+       SUM(row_count) AS rows_loaded, MAX(first_error_message) AS last_error
+FROM snowflake.account_usage.copy_history
+WHERE last_load_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY table_catalog_name, table_schema_name, table_name
+ORDER BY not_loaded DESC, files DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>last_error</code> is one example. Files with the status "Partially loaded" lost some rows.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/load_results.sql">queries/pipelines/load_results.sql</a></dd></dl>
+</section>
+<section id="loaded_file_sizes">
+<h3><a href="#loaded_file_sizes">Which loads bring many tiny files?</a></h3>
+<p>Shows number and average size of the loaded files per table.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog_name AS database_name, table_schema_name AS schema_name, table_name, COUNT(*) AS files,
+       ROUND(AVG(file_size) / POWER(1024, 2), 2) AS average_mb, ROUND(SUM(file_size) / POWER(1024, 3), 2) AS total_gb
+FROM snowflake.account_usage.copy_history
+WHERE last_load_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY table_catalog_name, table_schema_name, table_name
+ORDER BY files DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Snowflake recommends files of about 100 to 250 MB. Very many small files load slowly.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/loaded_file_sizes.sql">queries/pipelines/loaded_file_sizes.sql</a></dd></dl>
+</section>
+<section id="snowpipe_latency">
+<h3><a href="#snowpipe_latency">How long do files wait before Snowpipe loads them?</a></h3>
+<p>Shows how long files wait between arrival and load, per pipe and day.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT pipe_name, TO_DATE(pipe_received_time) AS day, COUNT(*) AS files,
+       ROUND(AVG(DATEDIFF(second, pipe_received_time, last_load_time))) AS average_s,
+       MAX(DATEDIFF(second, pipe_received_time, last_load_time)) AS longest_s
+FROM snowflake.account_usage.copy_history
+WHERE pipe_name IS NOT NULL
+  AND pipe_received_time &gt;= DATEADD(day, -14, CURRENT_TIMESTAMP())
+GROUP BY pipe_name, TO_DATE(pipe_received_time)
+ORDER BY day DESC, average_s DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>average_s</code> of under a minute is usual. A sudden jump means that files arrive faster than they are loaded.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/snowpipe_latency.sql">queries/pipelines/snowpipe_latency.sql</a></dd></dl>
+</section>
+<section id="pipes_last_file">
+<h3><a href="#pipes_last_file">When did each pipe last load a file?</a></h3>
+<p>Lists the pipes with the time of their last loaded file.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT p.pipe_catalog AS database_name, p.pipe_schema AS schema_name, p.pipe_name, p.pipe_owner AS owner,
+       p.created, MAX(c.last_load_time) AS last_file
+FROM snowflake.account_usage.pipes p
+LEFT JOIN snowflake.account_usage.copy_history c
+       ON c.pipe_name = p.pipe_name AND c.pipe_schema_name = p.pipe_schema AND c.pipe_catalog_name = p.pipe_catalog
+WHERE p.deleted IS NULL
+GROUP BY p.pipe_catalog, p.pipe_schema, p.pipe_name, p.pipe_owner, p.created
+ORDER BY last_file NULLS FIRST;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>last_file</code> empty means no file in the last year. Ask whether the source still sends.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/pipes_last_file.sql">queries/pipelines/pipes_last_file.sql</a></dd></dl>
+</section>
+<section id="task_runs_by_day">
+<h3><a href="#task_runs_by_day">How many task runs were good, failed or skipped each day?</a></h3>
+<p>Shows per day how many task runs succeeded, failed or were skipped.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT TO_DATE(scheduled_time) AS day, COUNT_IF(state = 'SUCCEEDED') AS succeeded,
+       COUNT_IF(state LIKE 'FAILED%') AS failed, COUNT_IF(state = 'SKIPPED') AS skipped
+FROM snowflake.account_usage.task_history
+WHERE scheduled_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY TO_DATE(scheduled_time)
+ORDER BY day DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Skipped is normal when a task only runs if there is new data.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/task_runs_by_day.sql">queries/pipelines/task_runs_by_day.sql</a></dd></dl>
+</section>
+<section id="task_failures">
+<h3><a href="#task_failures">Which tasks fail?</a></h3>
+<p>Lists the tasks that failed in the last 7 days, with the newest error.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT database_name, schema_name, name AS task, COUNT_IF(state LIKE 'FAILED%') AS failures,
+       MAX(IFF(state LIKE 'FAILED%', completed_time, NULL)) AS last_failure,
+       MAX(IFF(state = 'SUCCEEDED', completed_time, NULL)) AS last_success,
+       MAX_BY(error_message, IFF(state LIKE 'FAILED%', completed_time, NULL)) AS last_error
+FROM snowflake.account_usage.task_history
+WHERE scheduled_time &gt;= DATEADD(day, -7, CURRENT_TIMESTAMP())
+GROUP BY database_name, schema_name, name
+HAVING failures &gt; 0
+ORDER BY failures DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Compare <code>last_failure</code> with <code>last_success</code>: if the success is newer, it runs again.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/task_failures.sql">queries/pipelines/task_failures.sql</a></dd></dl>
+</section>
+<section id="tasks">
+<h3><a href="#tasks">Which tasks are paused or no longer run?</a></h3>
+<p>Lists all tasks with state, schedule and last run.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT t.task_database AS database_name, t.task_schema AS schema_name, t.task_name, t.state, t.schedule,
+       t.last_suspended_reason, MAX(h.completed_time) AS last_run
+FROM snowflake.account_usage.tasks t
+LEFT JOIN snowflake.account_usage.task_history h
+       ON h.name = t.task_name AND h.schema_name = t.task_schema AND h.database_name = t.task_database
+WHERE t.deleted IS NULL
+GROUP BY t.task_database, t.task_schema, t.task_name, t.state, t.schedule, t.last_suspended_reason
+ORDER BY t.state DESC, last_run;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>state</code> suspended means that the task does not run. Snowflake also suspends a task by itself after too many failures.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/tasks.sql">queries/pipelines/tasks.sql</a></dd></dl>
+</section>
+<section id="tasks_without_owner">
+<h3><a href="#tasks_without_owner">Which tasks have lost their owner role?</a></h3>
+<p>Lists tasks whose owner role no longer exists.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW TASKS IN ACCOUNT;
+SELECT "database_name" AS database_name, "schema_name" AS schema_name, "name" AS task, "state" AS state, "schedule" AS schedule
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+WHERE COALESCE("owner", '') = ''
+ORDER BY database_name, schema_name, task;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Such a task cannot run. Give it to another role.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE; SHOW</dd><dt>File</dt><dd><a href="queries/pipelines/tasks_without_owner.sql">queries/pipelines/tasks_without_owner.sql</a></dd></dl>
+</section>
+<section id="dbt_project_runs">
+<h3><a href="#dbt_project_runs">How did the dbt project runs inside Snowflake end?</a></h3>
+<p>Lists the runs of dbt projects inside Snowflake in the last 14 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT query_start_time AS started, object_name AS project, command, args, state, user_name,
+       DATEDIFF(second, query_start_time, query_end_time) AS seconds, error_message
+FROM snowflake.account_usage.dbt_project_execution_history
+WHERE query_start_time &gt;= DATEADD(day, -14, CURRENT_TIMESTAMP())
+ORDER BY started DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>command</code> is run, test or build. A failed test also counts as a failed run.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/dbt_project_runs.sql">queries/pipelines/dbt_project_runs.sql</a></dd></dl>
+</section>
+<section id="task_runs_last_day">
+<h3><a href="#task_runs_last_day">How did the task runs of the last 24 hours end?</a></h3>
+<p>Lists the task runs of the last 24 hours, without delay.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT name AS task, database_name, schema_name, state, scheduled_time, completed_time, error_message
+FROM TABLE(snowflake.information_schema.task_history(
+       SCHEDULED_TIME_RANGE_START =&gt; DATEADD(hour, -24, CURRENT_TIMESTAMP()), RESULT_LIMIT =&gt; 1000))
+ORDER BY scheduled_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Shows only tasks your role may see. SCHEDULED rows are the next runs.</dd><dt>Needs</dt><dd>Any role; shows only what the role can see</dd><dt>File</dt><dd><a href="queries/pipelines/task_runs_last_day.sql">queries/pipelines/task_runs_last_day.sql</a></dd></dl>
+</section>
+<section id="alerts">
+<h3><a href="#alerts">Which alerts fired or failed?</a></h3>
+<p>Shows for each alert how often it was checked, how often it fired and how often it failed.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT database_name, schema_name, name AS alert, COUNT(*) AS checks,
+       COUNT_IF(state = 'TRIGGERED') AS fired, COUNT_IF(state LIKE '%FAILED') AS failed,
+       MAX(completed_time) AS last_check, MAX(error_message) AS example_error
+FROM snowflake.account_usage.alert_history
+WHERE scheduled_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY database_name, schema_name, name
+ORDER BY failed DESC, fired DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>An alert with only failures warns nobody.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/alerts.sql">queries/pipelines/alerts.sql</a></dd></dl>
+</section>
+<section id="dynamic_table_refreshes">
+<h3><a href="#dynamic_table_refreshes">How often did each dynamic table refresh, and did it work?</a></h3>
+<p>Shows per dynamic table and day how often it was refreshed, and how many refreshes failed.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT database_name, schema_name, name AS dynamic_table, TO_DATE(refresh_start_time) AS day,
+       COUNT(*) AS refreshes, COUNT_IF(refresh_action = 'NO_DATA') AS without_new_data, COUNT_IF(state = 'FAILED') AS failed,
+       ROUND(AVG(DATEDIFF(second, refresh_start_time, refresh_end_time)), 1) AS average_s
+FROM snowflake.account_usage.dynamic_table_refresh_history
+WHERE refresh_start_time &gt;= DATEADD(day, -14, CURRENT_TIMESTAMP())
+GROUP BY database_name, schema_name, name, TO_DATE(refresh_start_time)
+ORDER BY day DESC, failed DESC, refreshes DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>NO_DATA means that the source had not changed.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/pipelines/dynamic_table_refreshes.sql">queries/pipelines/dynamic_table_refreshes.sql</a></dd></dl>
+</section>
+<section id="streams">
+<h3><a href="#streams">Which streams are out of date?</a></h3>
+<p>Lists the streams, and until when each one can still be read.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW STREAMS IN ACCOUNT;
+SELECT "database_name" AS database_name, "schema_name" AS schema_name, "name" AS stream, "table_name" AS source,
+       "stale" AS stale, "stale_after" AS readable_until, "owner" AS owner
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+ORDER BY readable_until;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A stream that is stale has lost its place: it must be created again, and the changes in between are gone.</dd><dt>Needs</dt><dd>Any role; shows only what the role can see</dd><dt>File</dt><dd><a href="queries/pipelines/streams.sql">queries/pipelines/streams.sql</a></dd></dl>
+</section>
+<h2 id="area-ai">AI and services</h2>
+<section id="cortex_analyst">
+<h3><a href="#cortex_analyst">Who uses Cortex Analyst, and how much?</a></h3>
+<p>Shows who asks questions in Cortex Analyst, how many per day and the credits.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT TO_DATE(start_time) AS day, username AS user_name, SUM(request_count) AS questions, ROUND(SUM(credits), 3) AS credits
+FROM snowflake.account_usage.cortex_analyst_usage_history
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY TO_DATE(start_time), username
+ORDER BY day DESC, credits DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Credits here are for the answers only. The queries they start run on your warehouse.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/ai/cortex_analyst.sql">queries/ai/cortex_analyst.sql</a></dd></dl>
+</section>
+<section id="ai_functions_by_user">
+<h3><a href="#ai_functions_by_user">Which AI functions are used, by whom?</a></h3>
+<p>Shows who uses AI functions such as AI_COMPLETE, with which model and how many credits.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT u.name AS user_name, f.function_name, f.model_name, COUNT(DISTINCT f.query_id) AS queries,
+       ROUND(SUM(f.credits), 3) AS credits
+FROM snowflake.account_usage.cortex_ai_functions_usage_history f
+LEFT JOIN snowflake.account_usage.users u ON u.user_id = f.user_id
+WHERE f.start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY u.name, f.function_name, f.model_name
+ORDER BY credits DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One row per user, function and model. Large models cost many times more than small ones.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/ai/ai_functions_by_user.sql">queries/ai/ai_functions_by_user.sql</a></dd></dl>
+</section>
+<section id="cortex_agents">
+<h3><a href="#cortex_agents">Which Cortex agents are used, and by whom?</a></h3>
+<p>Shows which Cortex agents are used, by whom, and the credits.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT agent_name, user_name, COUNT(DISTINCT request_id) AS requests, SUM(tokens) AS tokens,
+       ROUND(SUM(token_credits), 3) AS credits
+FROM snowflake.account_usage.cortex_agent_usage_history
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY agent_name, user_name
+ORDER BY credits DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One question can start several steps, so tokens per request differ a lot.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/ai/cortex_agents.sql">queries/ai/cortex_agents.sql</a></dd></dl>
+</section>
+<section id="container_services">
+<h3><a href="#container_services">Which container services are running?</a></h3>
+<p>Lists the container services with state, owner and compute pool.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW SERVICES IN ACCOUNT;
+SELECT "database_name" AS database_name, "schema_name" AS schema_name, "name" AS service, "status" AS status,
+       "compute_pool" AS compute_pool, "owner" AS owner, "created_on" AS created_on
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+ORDER BY status, service;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A running service keeps its compute pool awake.</dd><dt>Needs</dt><dd>Any role; shows only what the role can see</dd><dt>File</dt><dd><a href="queries/ai/container_services.sql">queries/ai/container_services.sql</a></dd></dl>
+</section>
+<h2 id="area-cost">Cost</h2>
+<section id="credits_by_warehouse">
+<h3><a href="#credits_by_warehouse">How many credits did each warehouse use per day?</a></h3>
+<p>Shows the credits of each warehouse per day.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT TO_DATE(start_time) AS day, warehouse_name, ROUND(SUM(credits_used), 2) AS credits
+FROM snowflake.account_usage.warehouse_metering_history
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY TO_DATE(start_time), warehouse_name
+ORDER BY day DESC, credits DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Credits, not money: multiply by the price in your contract.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/cost/credits_by_warehouse.sql">queries/cost/credits_by_warehouse.sql</a></dd></dl>
+</section>
+<section id="credits_by_service">
+<h3><a href="#credits_by_service">How do the credits split over the services?</a></h3>
+<p>Shows what the credits of the last 30 days went to, by kind of service.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT service_type, ROUND(SUM(credits_billed), 1) AS credits
+FROM snowflake.account_usage.metering_daily_history
+WHERE usage_date &gt;= DATEADD(day, -30, CURRENT_DATE())
+GROUP BY service_type
+ORDER BY credits DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>WAREHOUSE_METERING is the warehouses. The others are services that Snowflake runs for you.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/cost/credits_by_service.sql">queries/cost/credits_by_service.sql</a></dd></dl>
+</section>
+<section id="serverless_credits">
+<h3><a href="#serverless_credits">How many credits do the serverless services use per day?</a></h3>
+<p>Shows the credits per day of everything that runs without a warehouse.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT usage_date, service_type, ROUND(SUM(credits_billed), 2) AS credits
+FROM snowflake.account_usage.metering_daily_history
+WHERE usage_date &gt;= DATEADD(day, -30, CURRENT_DATE())
+  AND service_type NOT IN ('WAREHOUSE_METERING', 'WAREHOUSE_METERING_READER')
+GROUP BY usage_date, service_type
+ORDER BY usage_date DESC, credits DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Pipes, clustering, serverless tasks and AI functions are in here.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/cost/serverless_credits.sql">queries/cost/serverless_credits.sql</a></dd></dl>
+</section>
+<section id="credits_by_user">
+<h3><a href="#credits_by_user">How many credits did each user&#x27;s queries use?</a></h3>
+<p>Shows the credits of the queries of each user in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT user_name, COUNT(*) AS queries, ROUND(SUM(credits_attributed_compute), 2) AS credits
+FROM snowflake.account_usage.query_attribution_history
+WHERE start_time &gt;= DATEADD(day, -30, CURRENT_TIMESTAMP())
+GROUP BY user_name
+ORDER BY credits DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Time in which a warehouse runs without a query belongs to nobody, so the sum is lower than the bill.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/cost/credits_by_user.sql">queries/cost/credits_by_user.sql</a></dd></dl>
+</section>
+<section id="cost_by_day">
+<h3><a href="#cost_by_day">What did each day cost in money?</a></h3>
+<p>Shows the cost per day in the currency of your contract.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT usage_date, service_type, currency, ROUND(SUM(usage_in_currency), 2) AS cost
+FROM snowflake.organization_usage.usage_in_currency_daily
+WHERE usage_date &gt;= DATEADD(day, -30, CURRENT_DATE())
+GROUP BY usage_date, service_type, currency
+ORDER BY usage_date DESC, cost DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Works only in the account that holds the organization data. The newest days can still change.</dd><dt>Needs</dt><dd>ORGANIZATION_BILLING_VIEWER, in the organisation account</dd><dt>File</dt><dd><a href="queries/cost/cost_by_day.sql">queries/cost/cost_by_day.sql</a></dd></dl>
+</section>
+<section id="prices">
+<h3><a href="#prices">Which prices do we pay?</a></h3>
+<p>Shows the price you pay now for each kind of usage.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT account_name, service_type, usage_type, effective_rate, currency, date AS valid_on
+FROM snowflake.organization_usage.rate_sheet_daily
+QUALIFY ROW_NUMBER() OVER (PARTITION BY account_name, service_type, usage_type ORDER BY date DESC) = 1
+ORDER BY account_name, service_type, usage_type;</code></pre></div>
+<dl><dt>How to read it</dt><dd>These are the prices of your contract. Works only in the account that holds the organization data.</dd><dt>Needs</dt><dd>ORGANIZATION_BILLING_VIEWER, in the organisation account</dd><dt>File</dt><dd><a href="queries/cost/prices.sql">queries/cost/prices.sql</a></dd></dl>
+</section>
+<section id="history_larger_than_data">
+<h3><a href="#history_larger_than_data">Which tables keep more history than live data?</a></h3>
+<p>Lists tables that keep more history than live data.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog AS database_name, table_schema AS schema_name, table_name,
+       ROUND(active_bytes / POWER(1024, 3), 1) AS live_gb,
+       ROUND((time_travel_bytes + failsafe_bytes) / POWER(1024, 3), 1) AS history_gb
+FROM snowflake.account_usage.table_storage_metrics
+WHERE NOT deleted
+  AND time_travel_bytes + failsafe_bytes &gt; active_bytes
+ORDER BY time_travel_bytes + failsafe_bytes DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Often a full reload every night. A shorter retention time, or a transient table, is the usual answer.</dd><dt>Needs</dt><dd>Read access to SNOWFLAKE.ACCOUNT_USAGE</dd><dt>File</dt><dd><a href="queries/cost/history_larger_than_data.sql">queries/cost/history_larger_than_data.sql</a></dd></dl>
+</section>
+<p id="none" hidden>No query has these words.</p>
+</main>
+<footer>Tested with invented data. Free to use under the MIT or the Apache 2.0 licence. Made by <a href="https://crosshire.ch">Crosshire</a>, whose audit app for Snowflake also finds waste and risks and says what to change.</footer>
+</div>
+<script>
+document.querySelectorAll(".sql button").forEach(function (b) {
+  b.onclick = function () {
+    var code = b.nextElementSibling;
+    navigator.clipboard.writeText(code.textContent).then(function () { b.textContent = "Copied"; }, function () { getSelection().selectAllChildren(code); b.textContent = "Press Ctrl+C"; });
+    setTimeout(function () { b.textContent = "Copy"; }, 2000);
+  };
+});
+document.getElementById("q").oninput = function () {
+  var words = this.value.toLowerCase().split(/\s+/), any = false, head, hit;
+  document.querySelectorAll("main > h2, main > section").forEach(function (n) {
+    if (n.tagName === "H2") { head = n; head.hidden = !!words[0]; return; }
+    hit = words.every(function (w) { return n.textContent.toLowerCase().indexOf(w) >= 0; });
+    n.hidden = !hit;
+    if (hit) { any = true; head.hidden = false; }
+  });
+  document.getElementById("none").hidden = any;
+};
+</script>
+</body>
+</html>
